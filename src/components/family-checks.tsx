@@ -13,7 +13,7 @@ export function PoolChecks({ selected }: { selected: string[] }) {
               defaultChecked={selected.includes(pool)}
               className="accent-nhs"
             />
-            {pool} pool
+            <span className={`rounded-full px-2 py-0.5 ${pool === "AM" ? "tone-am" : "tone-pm"}`}>{pool} pool</span>
           </label>
         ))}
       </div>

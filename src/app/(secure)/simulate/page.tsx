@@ -92,9 +92,9 @@ async function Simulation() {
         {report ? (
           <section className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3">
-              <Stat label="Weekend rule breaks" value={String(report.weekendViolations)} />
-              <Stat label="Vacant slots" value={String(report.vacancies)} />
-              <Stat label="Preferred shift match" value={`${report.preferredMatchPct}%`} />
+              <Stat label="Weekend rule breaks" value={String(report.weekendViolations)} tone="tone-weekend" />
+              <Stat label="Vacant slots" value={String(report.vacancies)} tone="tone-vacant" />
+              <Stat label="Preferred shift match" value={`${report.preferredMatchPct}%`} tone="tone-published" />
             </div>
             <ul className="text-sm text-muted">
               {report.shiftCounts.map((row) => (
@@ -109,7 +109,7 @@ async function Simulation() {
         )}
 
         {replay && sampleFile ? (
-          <section className="rounded-xl border border-line p-4">
+          <section className="rounded-xl border border-line bg-panel p-4">
             <h2 className="font-medium">Replay of {formatUk(sampleFile.weekStart)}</h2>
             <p className="mt-2 text-sm text-muted">
               The 14–18 Dec sample has {replay.warnings} rule warnings. A fresh generation, using the sample absences and
@@ -126,10 +126,10 @@ async function Simulation() {
   }
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
   return (
-    <div className="rounded-xl border border-line px-4 py-3">
-      <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
+    <div className={`rounded-xl border border-line px-4 py-3 ${tone}`}>
+      <p className="text-xs uppercase tracking-wide opacity-70">{label}</p>
       <p className="mt-1 text-2xl font-semibold">{value}</p>
     </div>
   );

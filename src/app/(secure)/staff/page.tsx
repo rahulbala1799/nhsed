@@ -37,7 +37,7 @@ async function StaffView({ searchParams }: { searchParams: Promise<{ notice?: st
           <p className="rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">{notices[query.notice]}</p>
         ) : null}
 
-        <form action={createStaffAction} className="space-y-4 rounded-xl border border-line p-4">
+        <form action={createStaffAction} className="space-y-4 rounded-xl border border-line bg-panel p-4">
           <h2 className="font-medium">Add a name</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-sm">
@@ -61,7 +61,7 @@ async function StaffView({ searchParams }: { searchParams: Promise<{ notice?: st
         </form>
 
         {december ? (
-          <form action={loadDecemberAction} className="rounded-xl border border-line p-4">
+          <form action={loadDecemberAction} className="rounded-xl border border-line bg-panel p-4">
             <h2 className="font-medium">Load the December rota</h2>
             <p className="mt-2 text-sm text-muted">
               Replaces the current staff list and rota. 14–18 December comes from the WhatsApp message. The other December days come from the Excel file. Weekend days that only say Weekend are left for you to place.
@@ -73,15 +73,19 @@ async function StaffView({ searchParams }: { searchParams: Promise<{ notice?: st
         <ul className="space-y-3">
           {people.length === 0 ? <li className="text-sm text-muted">No staff yet.</li> : null}
           {people.map((person) => (
-            <li key={person.id} className="rounded-xl border border-line p-4">
+            <li key={person.id} className="rounded-xl border border-line bg-panel p-4">
               <details>
-                <summary className="cursor-pointer">
+                <summary className="flex cursor-pointer flex-wrap items-center gap-2">
                   <span className="font-medium">{person.name}</span>
-                  <span className="ml-2 text-sm text-muted">
-                    {" "}
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${person.kind === "bank" ? "tone-bank" : "tone-substantive"}`}>
                     {person.kind}
-                    {person.active ? "" : " · inactive"} · {person.preferred.filter((pool) => pool === "AM" || pool === "PM").join(" and ") || "no"} pool
                   </span>
+                  {person.active ? null : <span className="tone-na rounded-full px-2 py-0.5 text-xs">inactive</span>}
+                  {person.preferred.filter((pool) => pool === "AM" || pool === "PM").map((pool) => (
+                    <span key={pool} className={`rounded-full px-2 py-0.5 text-xs ${pool === "AM" ? "tone-am" : "tone-pm"}`}>
+                      {pool} pool
+                    </span>
+                  ))}
                 </summary>
                 <form action={updateStaffAction} className="mt-4 space-y-3">
                   <input type="hidden" name="id" value={person.id} />

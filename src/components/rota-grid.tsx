@@ -4,11 +4,38 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { assignSlot } from "@/app/actions/rota";
 import { nameKey } from "@/lib/names";
-import { formatUk, mondayOnOrBefore, weekDates, weekdayName } from "@/lib/rota/dates";
+import { formatUk, isWeekendDate, mondayOnOrBefore, weekDates, weekdayName } from "@/lib/rota/dates";
 import { defaultSpan, displaySpan, SHIFT_DEFINITIONS, shiftsForDate } from "@/lib/rota/shifts";
 import { offDayReason } from "@/lib/rota/validate";
-import { whatsAppMessage } from "@/lib/rota/whatsapp";
+import { vacantShiftsMessage, whatsAppMessage } from "@/lib/rota/whatsapp";
 import type { ShiftCode, SlotAssignment, StaffKind } from "@/lib/rota/types";
+
+const legend = [
+  ["tone-am", "ED AM"],
+  ["tone-pm", "ED PM"],
+  ["tone-discharge", "Discharge"],
+  ["tone-outlier", "Outlier"],
+  ["tone-sub", "Sub"],
+  ["tone-vacant", "Vacant"],
+  ["tone-na", "N/A"],
+  ["tone-sick", "Sick"],
+  ["tone-leave", "Leave"],
+  ["tone-weekend", "Weekend"],
+] as const;
+
+function shiftTone(code: ShiftCode): string {
+  if (code.startsWith("ED_AM")) return "tone-am";
+  if (code.startsWith("ED_PM")) return "tone-pm";
+  if (code === "DISCHARGE") return "tone-discharge";
+  if (code === "OUTLIER") return "tone-outlier";
+  return "tone-sub";
+}
+
+function statusTone(status: string | null): string {
+  if (status === "published") return "tone-published";
+  if (status === "draft") return "tone-draft";
+  return "tone-na";
+}
 
 interface StaffOption {
   id: string;
@@ -37,7 +64,7 @@ export function RotaGrid({
   const [needsCreate, setNeedsCreate] = useState(false);
   const [error, setError] = useState("");
   const [hideVacancies, setHideVacancies] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"rota" | "vacant" | null>(null);
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -98,20 +125,30 @@ export function RotaGrid({
     });
   }
 
-  async function copyMessage() {
+  async function copyMessage(kind: "rota" | "vacant") {
     const text = weeks
-      .map((week) => whatsAppMessage({ weekStart: week.start, assignments, staff, hideVacancies }))
+      .map((week) =>
+        kind === "vacant"
+          ? vacantShiftsMessage({ weekStart: week.start, assignments, staff })
+          : whatsAppMessage({ weekStart: week.start, assignments, staff, hideVacancies }),
+      )
       .join("\n\n");
     setMessage(text);
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
+      setCopied(kind);
     } catch {
-      setCopied(false);
+      setCopied(null);
     }
   }
 
   const clash = warning();
+  const columns = weeks.flatMap((week, weekIndex) =>
+    weekDates(week.start).map((date, dayIndex) => ({
+      date,
+      firstOfWeek: weekIndex > 0 && dayIndex === 0,
+    })),
+  );
 
   return (
     <div className="space-y-3">
@@ -119,10 +156,20 @@ export function RotaGrid({
         <button type="button" className="btn-ghost" onClick={() => setHideVacancies((value) => !value)}>
           {hideVacancies ? "Show vacancies" : "Hide vacancies"}
         </button>
-        <button type="button" className="btn-ghost" onClick={() => void copyMessage()}>
-          {copied ? "Copied" : "Copy WhatsApp"}
+        <button type="button" className="btn-ghost" onClick={() => void copyMessage("rota")}>
+          {copied === "rota" ? "Copied" : "Copy WhatsApp"}
+        </button>
+        <button type="button" className="btn-ghost" onClick={() => void copyMessage("vacant")}>
+          {copied === "vacant" ? "Copied" : "Copy vacant shifts"}
         </button>
       </div>
+      <ul className="flex flex-wrap gap-2 text-xs" aria-label="Colour key">
+        {legend.map(([tone, label]) => (
+          <li key={label} className={`rounded-full px-2.5 py-1 ${tone}`}>
+            {label}
+          </li>
+        ))}
+      </ul>
       {message ? (
         <textarea
           readOnly
@@ -132,29 +179,48 @@ export function RotaGrid({
           onFocus={(event) => event.currentTarget.select()}
         />
       ) : null}
-      {weeks.map((week) => {
-        const dates = weekDates(week.start);
-        return (
-      <div key={week.start} className="overflow-x-auto rounded-xl border border-line">
-        {weeks.length > 1 ? (
-          <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2">
-            <p className="text-sm font-medium">
-              {formatUk(dates[0])} – {formatUk(dates[6])}
-              <span className="font-normal text-muted"> · {week.status ?? "not started"}</span>
-            </p>
-            <Link href={`/api/rota/${week.start}/pdf`} className="text-sm text-muted hover:text-white">
-              PDF
-            </Link>
-          </div>
-        ) : null}
-        <table className="w-full min-w-[860px] border-collapse text-sm">
+      <div className="overflow-x-auto rounded-xl border border-line bg-panel">
+        <table
+          className="w-full border-collapse text-sm"
+          style={{ minWidth: `${160 + columns.length * 112}px` }}
+        >
           <thead>
+            {weeks.length > 1 ? (
+              <tr className="border-b border-line text-left">
+                <th className="sticky left-0 z-20 bg-ink" />
+                {weeks.map((week, index) => {
+                  const dates = weekDates(week.start);
+                  return (
+                    <th
+                      key={week.start}
+                      colSpan={7}
+                      className={`px-3 py-2 font-medium ${index > 0 ? "border-l border-line" : ""}`}
+                    >
+                      <span className="flex items-center justify-between gap-3">
+                        <span>
+                          {formatUk(dates[0])} – {formatUk(dates[6])}
+                          <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-normal ${statusTone(week.status)}`}>
+                            {week.status ?? "not started"}
+                          </span>
+                        </span>
+                        <Link href={`/api/rota/${week.start}/pdf`} className="text-sm font-normal text-nhs hover:underline">
+                          PDF
+                        </Link>
+                      </span>
+                    </th>
+                  );
+                })}
+              </tr>
+            ) : null}
             <tr className="border-b border-line text-left">
-              <th className="w-40 px-3 py-3 font-medium text-muted">Shift</th>
-              {dates.map((date) => (
-                <th key={date} className="px-3 py-3 font-medium">
-                  <span className="block">{weekdayName(date)}</span>
-                  <span className="block text-xs font-normal text-muted">{formatUk(date)}</span>
+              <th className="sticky left-0 z-20 w-40 bg-ink px-3 py-3 font-medium text-muted">Shift</th>
+              {columns.map((column) => (
+                <th
+                  key={column.date}
+                  className={`min-w-28 px-3 py-3 font-medium ${isWeekendDate(column.date) ? "tone-weekend" : "bg-ink"} ${column.firstOfWeek ? "border-l border-line" : ""}`}
+                >
+                  <span className="block">{weekdayName(column.date)}</span>
+                  <span className="block text-xs font-normal opacity-70">{formatUk(column.date)}</span>
                 </th>
               ))}
             </tr>
@@ -162,19 +228,30 @@ export function RotaGrid({
           <tbody>
             {SHIFT_DEFINITIONS.map((shift) => (
               <tr key={shift.code} className="border-b border-line last:border-b-0">
-                <th className="px-3 py-3 text-left font-medium">{shift.label}</th>
-                {dates.map((date) => {
-                  const exists = shift.code === "SUB" || shiftsForDate(date).includes(shift.code);
+                <th className={`sticky left-0 z-10 px-3 py-3 text-left font-medium ${shiftTone(shift.code)}`}>
+                  {shift.label}
+                </th>
+                {columns.map((column) => {
+                  const exists = shift.code === "SUB" || shiftsForDate(column.date).includes(shift.code);
+                  const weekend = isWeekendDate(column.date) ? "is-weekend" : "";
+                  const edge = column.firstOfWeek ? "border-l border-line" : "";
                   if (!exists) {
                     return (
-                      <td key={date} className="px-3 py-3 text-muted">
+                      <td key={column.date} className={`tone-na px-3 py-3 ${weekend} ${edge}`}>
                         N/A
                       </td>
                     );
                   }
-                  const slot = current(date, shift.code);
+                  const slot = current(column.date, shift.code);
                   const person = staff.find((item) => item.id === slot?.staffId);
                   const time = person ? displaySpan(shift.code, slot?.starts, slot?.ends) : null;
+                  const tone = !person
+                    ? "tone-vacant"
+                    : slot?.status === "sick"
+                      ? "tone-sick"
+                      : slot?.status === "leave"
+                        ? "tone-leave"
+                        : shiftTone(shift.code);
                   const label = !person
                     ? hideVacancies
                       ? ""
@@ -185,15 +262,15 @@ export function RotaGrid({
                         ? `${person.name} · leave`
                         : person.name;
                   return (
-                    <td key={date} className="px-2 py-2">
+                    <td key={column.date} className={`px-2 py-2 ${tone} ${weekend} ${edge}`}>
                       <button
                         type="button"
-                        onClick={() => openCell(date, shift.code)}
-                        className={`w-full rounded-md px-2 py-2 text-left hover:bg-white/5 ${person ? "text-white" : "text-warn"}`}
+                        onClick={() => openCell(column.date, shift.code)}
+                        className="w-full rounded-md px-2 py-2 text-left hover:brightness-95"
                         aria-label={person ? `${person.name} ${time ?? ""}` : `Vacant ${shift.label}`}
                       >
                         <span className="block min-h-5">{label}</span>
-                        {time ? <span className="mt-0.5 block text-xs font-normal text-muted">{time}</span> : null}
+                        {time ? <span className="mt-0.5 block text-xs font-normal opacity-70">{time}</span> : null}
                       </button>
                     </td>
                   );
@@ -202,9 +279,10 @@ export function RotaGrid({
             ))}
           </tbody>
         </table>
+      </div>
 
-        {open && mondayOnOrBefore(open.date) === week.start ? (
-          <div className="border-t border-line bg-ink/60 p-4" role="dialog" aria-label="Edit shift">
+      {open ? (
+          <div className="rounded-xl border border-line bg-panel p-4" role="dialog" aria-label="Edit shift">
             <p className="text-sm text-muted">
               {weekdayName(open.date)} {formatUk(open.date)} · {SHIFT_DEFINITIONS.find((shift) => shift.code === open.shift)?.label}
             </p>
@@ -218,7 +296,7 @@ export function RotaGrid({
                     setName(event.target.value);
                     setNeedsCreate(false);
                   }}
-                  className="mt-1 block rounded-md border border-line bg-ink px-3 py-2 text-white"
+                  className="mt-1 block rounded-md border border-line bg-ink px-3 py-2"
                   autoFocus
                 />
               </label>
@@ -237,7 +315,7 @@ export function RotaGrid({
                       type="time"
                       value={starts}
                       onChange={(event) => setStarts(event.target.value)}
-                      className="mt-1 block rounded-md border border-line bg-ink px-3 py-2 text-white"
+                      className="mt-1 block rounded-md border border-line bg-ink px-3 py-2"
                     />
                   </label>
                   <label className="text-sm">
@@ -246,7 +324,7 @@ export function RotaGrid({
                       type="time"
                       value={ends}
                       onChange={(event) => setEnds(event.target.value)}
-                      className="mt-1 block rounded-md border border-line bg-ink px-3 py-2 text-white"
+                      className="mt-1 block rounded-md border border-line bg-ink px-3 py-2"
                     />
                   </label>
                 </>
@@ -283,10 +361,7 @@ export function RotaGrid({
             ) : null}
             {error ? <p className="mt-2 text-sm text-bad">{error}</p> : null}
           </div>
-        ) : null}
-      </div>
-        );
-      })}
+      ) : null}
     </div>
   );
 }

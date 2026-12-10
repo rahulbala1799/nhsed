@@ -1,14 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #0c1016;
-  --color-panel: #141a22;
-  --color-line: #2c3646;
-  --color-muted: #93a0b4;
-  --color-nhs: #0072ce;
-  --color-nhs-dark: #005eb8;
-  --color-warn: #e7a23a;
-  --color-bad: #ef6b5c;
+  --color-ink: #fffdfb;
+  --color-panel: #ffffff;
+  --color-line: #e6ddd4;
+  --color-muted: #6d645c;
+  --color-copy: #2c2825;
+  --color-nhs: #4d86c8;
+  --color-nhs-dark: #3a6eab;
+  --color-warn: #9a5b12;
+  --color-bad: #b94b55;
   --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -18,8 +19,13 @@ body {
 }
 
 body {
-  background: var(--color-ink);
-  color: white;
+  background:
+    radial-gradient(1100px 480px at 0% -10%, #ffe7d4 0%, transparent 55%),
+    radial-gradient(900px 420px at 100% 0%, #e3f0ff 0%, transparent 50%),
+    radial-gradient(700px 360px at 80% 100%, #f3e7ff 0%, transparent 45%),
+    #f6f3ee;
+  color: var(--color-copy);
+  color-scheme: light;
   font-family: var(--font-sans);
 }
 
@@ -45,11 +51,12 @@ body {
 
 .btn-ghost {
   border: 1px solid var(--color-line);
-  color: white;
+  background: white;
+  color: var(--color-copy);
 }
 
 .btn-ghost:hover {
-  background: rgb(255 255 255 / 0.05);
+  background: #f6f1ea;
 }
 
 .btn-primary:disabled,
@@ -59,4 +66,24 @@ body {
 
 summary {
   list-style: none;
+}
+
+.tone-am { background: #d9ecff; color: #1d4e7a; }
+.tone-pm { background: #e6defe; color: #4a2f86; }
+.tone-discharge { background: #d7f3e8; color: #1c5c45; }
+.tone-outlier { background: #ffe4cc; color: #8a4514; }
+.tone-sub { background: #f9d7ea; color: #8a2f5c; }
+.tone-vacant { background: #fff4cc; color: #8a6410; }
+.tone-na { background: #ece7e2; color: #6e675f; }
+.tone-sick { background: #ffd6d6; color: #8d2f3a; }
+.tone-leave { background: #ffe8b8; color: #8a5a10; }
+.tone-request { background: #dcecff; color: #1d4e7a; }
+.tone-bank { background: #d9ecff; color: #1d4e7a; }
+.tone-substantive { background: #d7f3e8; color: #1c5c45; }
+.tone-draft { background: #fff4cc; color: #8a6410; }
+.tone-published { background: #d7f3e8; color: #1c5c45; }
+.tone-weekend { background: #efe7ff; color: #4c3d78; }
+
+.is-weekend {
+  box-shadow: inset 3px 0 0 #c4b5fd;
 }

@@ -22,7 +22,7 @@ export function WeekPicker({ weekStart, span }: { weekStart: string; span: RotaS
             href={rotaHref(weekStart, option.id)}
             aria-current={span === option.id ? "page" : undefined}
             className={`rounded-md border px-2 py-1 text-sm ${
-              span === option.id ? "border-nhs bg-nhs/20 text-white" : "border-line text-muted hover:text-white"
+              span === option.id ? "border-nhs bg-nhs/15 text-copy" : "border-line bg-panel text-muted hover:text-copy"
             }`}
           >
             {option.label}
@@ -31,7 +31,7 @@ export function WeekPicker({ weekStart, span }: { weekStart: string; span: RotaS
       </nav>
       <button
         type="button"
-        className="rounded-md border border-line px-2 py-1 text-sm text-muted hover:text-white"
+        className="rounded-md border border-line bg-panel px-2 py-1 text-sm text-muted hover:text-copy"
         onClick={() => router.push(rotaHref(stepAnchor(weekStart, span, -1), span))}
       >
         Previous
@@ -42,7 +42,7 @@ export function WeekPicker({ weekStart, span }: { weekStart: string; span: RotaS
           type="date"
           key={weekStart}
           defaultValue={weekStart}
-          className="ml-2 rounded-md border border-line bg-ink px-2 py-1 text-white"
+          className="ml-2 rounded-md border border-line bg-ink px-2 py-1"
           onChange={(event) => {
             if (!event.target.value) return;
             router.push(rotaHref(mondayOnOrBefore(event.target.value), span));
@@ -51,7 +51,7 @@ export function WeekPicker({ weekStart, span }: { weekStart: string; span: RotaS
       </label>
       <button
         type="button"
-        className="rounded-md border border-line px-2 py-1 text-sm text-muted hover:text-white"
+        className="rounded-md border border-line bg-panel px-2 py-1 text-sm text-muted hover:text-copy"
         onClick={() => router.push(rotaHref(stepAnchor(weekStart, span, 1), span))}
       >
         Next

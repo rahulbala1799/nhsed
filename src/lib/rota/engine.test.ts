@@ -5,7 +5,7 @@ import { shiftsForDate } from "@/lib/rota/shifts";
 import { simulateWeeks } from "@/lib/rota/simulate";
 import type { ShiftFamily, SlotAssignment, StaffMember, Unavailability } from "@/lib/rota/types";
 import { offDayReason, validateRota } from "@/lib/rota/validate";
-import { whatsAppMessage } from "@/lib/rota/whatsapp";
+import { vacantShiftsMessage, whatsAppMessage } from "@/lib/rota/whatsapp";
 import { nameKey } from "@/lib/names";
 
 function person(
@@ -264,7 +264,7 @@ describe("off days and WhatsApp", () => {
     expect(offDayReason("Aiswarya", "2026-12-15", "am-2", assignments)).toBeNull();
   });
 
-  it("copies bank names and Emil, and leaves other substantive names out", () => {
+  it("copies the weekday rota in the bank message layout", () => {
     const staff = [
       { id: "bank", name: "Aiswarya", kind: "bank" as const, active: true },
       { id: "emil", name: "Emil", kind: "substantive" as const, active: true },
@@ -279,14 +279,47 @@ describe("off days and WhatsApp", () => {
       { date: "2026-12-20", shift: "OUTLIER", staffId: "bank", status: "assigned", source: "manual" },
     ];
     const message = whatsAppMessage({ weekStart: "2026-12-14", assignments, staff, hideVacancies: false });
-    expect(message).toContain("Rota 14/12/26 - 20/12/26");
-    expect(message).toContain("AM - Aiswarya (8:30–22:00)");
+    expect(message).toContain("Rota 14/12/26 - 18/12/26");
+    expect(message).toContain("Monday 14/12\nAM - Aiswarya (8:30–22:00)");
     expect(message).toContain("D/c - Emil");
-    expect(message).not.toContain("Lola");
+    expect(message).toContain("Thursday 17/12\nAM - (VACANT), (VACANT)\nPM - (VACANT), (VACANT)\nD/c - Lola");
     expect(message).toContain("(VACANT)");
+    expect(message).not.toContain("Saturday");
     const hidden = whatsAppMessage({ weekStart: "2026-12-14", assignments, staff, hideVacancies: true });
     expect(hidden).not.toContain("(VACANT)");
-    expect(message).toContain("Saturday 19/12\nAM - (VACANT)\nPM - (VACANT)\n\nSunday 20/12\nAM - (VACANT)\nPM - (VACANT)");
+    expect(hidden).toContain("D/c - Lola");
+  });
+
+  it("copies only the empty shifts, including weekend ED, so people can pick them up", () => {
+    const staff = [
+      { id: "bank", name: "Aiswarya", kind: "bank" as const, active: true },
+      { id: "emil", name: "Emil", kind: "substantive" as const, active: true },
+      { id: "lola", name: "Lola", kind: "substantive" as const, active: true },
+    ];
+    const assignments: SlotAssignment[] = [
+      { date: "2026-12-14", shift: "ED_AM_1", staffId: "bank", status: "assigned", source: "manual" },
+      { date: "2026-12-14", shift: "ED_AM_2", staffId: "bank", status: "assigned", source: "manual" },
+      { date: "2026-12-14", shift: "ED_PM_1", staffId: "bank", status: "assigned", source: "manual" },
+      { date: "2026-12-14", shift: "ED_PM_2", staffId: "bank", status: "assigned", source: "manual" },
+      { date: "2026-12-14", shift: "DISCHARGE", staffId: "emil", status: "assigned", source: "manual" },
+      { date: "2026-12-15", shift: "ED_PM_2", staffId: "bank", status: "vacant", source: "manual" },
+      { date: "2026-12-17", shift: "DISCHARGE", staffId: "lola", status: "assigned", source: "manual" },
+      { date: "2026-12-19", shift: "ED_AM_1", staffId: "emil", status: "assigned", source: "manual" },
+    ];
+    const message = vacantShiftsMessage({ weekStart: "2026-12-14", assignments, staff });
+    expect(message).toContain("Vacant shifts 14/12/26 - 20/12/26");
+    expect(message).toContain("Monday 14/12\nOut - (VACANT) 8:30–16:30");
+    expect(message).not.toContain("Monday 14/12\nAM");
+    expect(message).toContain(
+      "Tuesday 15/12\nAM - (VACANT), (VACANT) 8:30–16:30\nPM - (VACANT), (VACANT) 14:00–22:00\nD/c - (VACANT) 8:30–16:30\nOut - (VACANT) 8:30–16:30",
+    );
+    expect(message).toContain("Thursday 17/12\nAM - (VACANT), (VACANT) 8:30–16:30");
+    expect(message).not.toContain("D/c - Lola");
+    expect(message).not.toContain("Aiswarya");
+    expect(message).toContain("Saturday 19/12\nPM - (VACANT) 14:00–22:00");
+    expect(message).not.toContain("Saturday 19/12\nAM");
+    expect(message).toContain("Sunday 20/12\nAM - (VACANT) 8:30–16:30\nPM - (VACANT) 14:00–22:00");
+    expect(message).not.toContain("Discharge");
   });
 });
 

@@ -188,7 +188,7 @@ async function WeekView({
         ) : null}
 
         {weekendNotes.map((note) => (
-          <p key={note.start} className="text-sm text-muted">
+          <p key={note.start} className="tone-weekend rounded-xl px-3 py-2 text-sm">
             Off Thursday {formatUk(note.thursday)} and Tuesday {formatUk(note.tuesday)}: {note.names}
           </p>
         ))}
@@ -219,7 +219,7 @@ async function WeekView({
         ) : null}
 
         <section className="grid gap-6 md:grid-cols-2">
-          <form action={addLeaveAction} className="space-y-3 rounded-xl border border-line p-4">
+          <form action={addLeaveAction} className="space-y-3 rounded-xl border border-line bg-panel p-4">
             <h2 className="font-medium">Leave and unavailability</h2>
             <input type="hidden" name="weekStart" value={week} />
             <SpanField span={span} />
@@ -251,21 +251,29 @@ async function WeekView({
             </label>
             <button type="submit" className="btn-ghost">Add</button>
           </form>
-          <div className="rounded-xl border border-line p-4">
+          <div className="rounded-xl border border-line bg-panel p-4">
             <h2 className="font-medium">{span === "1" ? "This week and the following Tuesday" : "Marked unavailable"}</h2>
             <ul className="mt-3 space-y-2 text-sm">
               {away.length === 0 ? <li className="text-muted">Nobody is marked unavailable.</li> : null}
               {away.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-3">
                   <span>
-                    {names.get(item.staffId) ?? "Staff"} · {item.reason} · {formatUk(item.start)}
+                    {names.get(item.staffId) ?? "Staff"}{" "}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs ${
+                        item.reason === "sick" ? "tone-sick" : item.reason === "leave" ? "tone-leave" : "tone-request"
+                      }`}
+                    >
+                      {item.reason}
+                    </span>{" "}
+                    · {formatUk(item.start)}
                     {item.end === item.start ? "" : `–${formatUk(item.end)}`}
                   </span>
                   <form action={removeLeaveAction}>
                     <input type="hidden" name="id" value={item.id} />
                     <input type="hidden" name="weekStart" value={week} />
                     <SpanField span={span} />
-                    <button type="submit" className="text-muted hover:text-white">Remove</button>
+                    <button type="submit" className="text-muted hover:text-copy">Remove</button>
                   </form>
                 </li>
               ))}
