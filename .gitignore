@@ -32,6 +32,13 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# real staff data and local database
+/data/
+*.local.json
+/exports/
+*.pdf
 
 # vercel
 .vercel
