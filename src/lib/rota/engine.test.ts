@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays } from "@/lib/rota/dates";
+import { addDays, rotaHref, stepAnchor, weeksForSpan } from "@/lib/rota/dates";
 import { generateRota } from "@/lib/rota/generate";
 import { shiftsForDate } from "@/lib/rota/shifts";
 import { simulateWeeks } from "@/lib/rota/simulate";
@@ -126,7 +126,7 @@ describe("rota generator", () => {
     expect(onShift(week.assignments, "2026-12-10", "am-1")).toBe(true);
   });
 
-  it("leaves Sub empty and omits weekend AM 2 and PM 2", () => {
+  it("leaves Sub empty and marks weekend AM 2, PM 2, Discharge and Outlier as N/A", () => {
     const week = generateRota({
       weekStart: "2026-12-07",
       staff: ward,
@@ -138,8 +138,22 @@ describe("rota generator", () => {
     const subs = week.assignments.filter((slot) => slot.shift === "SUB");
     expect(subs).toHaveLength(7);
     expect(subs.every((slot) => slot.staffId === null && slot.source === "manual")).toBe(true);
-    expect(shiftsForDate("2026-12-12")).not.toContain("ED_AM_2");
-    expect(week.assignments.some((slot) => slot.date === "2026-12-12" && slot.shift === "ED_PM_2")).toBe(false);
+    expect(shiftsForDate("2026-12-12")).toEqual(["ED_AM_1", "ED_PM_1"]);
+    expect(shiftsForDate("2026-12-14")).toEqual([
+      "ED_AM_1",
+      "ED_AM_2",
+      "ED_PM_1",
+      "ED_PM_2",
+      "DISCHARGE",
+      "OUTLIER",
+    ]);
+    expect(
+      week.assignments.some(
+        (slot) =>
+          slot.date === "2026-12-12" &&
+          (slot.shift === "ED_PM_2" || slot.shift === "DISCHARGE" || slot.shift === "OUTLIER"),
+      ),
+    ).toBe(false);
   });
 
   it("does not move a person onto a shift family they are not allowed to cover", () => {
@@ -261,6 +275,8 @@ describe("off days and WhatsApp", () => {
       { date: "2026-12-14", shift: "DISCHARGE", staffId: "emil", status: "assigned", source: "manual" },
       { date: "2026-12-14", shift: "OUTLIER", staffId: "lola", status: "assigned", source: "manual" },
       { date: "2026-12-17", shift: "DISCHARGE", staffId: "lola", status: "assigned", source: "manual" },
+      { date: "2026-12-19", shift: "DISCHARGE", staffId: "emil", status: "assigned", source: "manual" },
+      { date: "2026-12-20", shift: "OUTLIER", staffId: "bank", status: "assigned", source: "manual" },
     ];
     const message = whatsAppMessage({ weekStart: "2026-12-14", assignments, staff, hideVacancies: false });
     expect(message).toContain("Rota 14/12/26 - 20/12/26");
@@ -270,6 +286,29 @@ describe("off days and WhatsApp", () => {
     expect(message).toContain("(VACANT)");
     const hidden = whatsAppMessage({ weekStart: "2026-12-14", assignments, staff, hideVacancies: true });
     expect(hidden).not.toContain("(VACANT)");
+    expect(message).toContain("Saturday 19/12\nAM - (VACANT)\nPM - (VACANT)\n\nSunday 20/12\nAM - (VACANT)\nPM - (VACANT)");
+  });
+});
+
+describe("rota span", () => {
+  it("lists one, two or three weeks from the Monday on screen", () => {
+    expect(weeksForSpan("2026-12-14", "1")).toEqual(["2026-12-14"]);
+    expect(weeksForSpan("2026-12-14", "2")).toEqual(["2026-12-14", "2026-12-21"]);
+    expect(weeksForSpan("2026-12-14", "3")).toEqual(["2026-12-14", "2026-12-21", "2026-12-28"]);
+  });
+
+  it("includes every week that touches the month", () => {
+    expect(weeksForSpan("2026-12-14", "month")).toEqual([
+      "2026-11-30",
+      "2026-12-07",
+      "2026-12-14",
+      "2026-12-21",
+      "2026-12-28",
+    ]);
+    expect(stepAnchor("2026-12-14", "month", 1)).toBe("2027-01-04");
+    expect(stepAnchor("2026-12-14", "2", -1)).toBe("2026-11-30");
+    expect(rotaHref("2026-12-14", "1")).toBe("/rota/2026-12-14");
+    expect(rotaHref("2026-12-14", "month")).toBe("/rota/2026-12-14?span=month");
   });
 });
 

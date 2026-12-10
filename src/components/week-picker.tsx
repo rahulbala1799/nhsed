@@ -1,16 +1,38 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { addDays, mondayOnOrBefore } from "@/lib/rota/dates";
+import { mondayOnOrBefore, rotaHref, stepAnchor, type RotaSpan } from "@/lib/rota/dates";
 
-export function WeekPicker({ weekStart }: { weekStart: string }) {
+const spans: { id: RotaSpan; label: string }[] = [
+  { id: "1", label: "1 week" },
+  { id: "2", label: "2 weeks" },
+  { id: "3", label: "3 weeks" },
+  { id: "month", label: "Month" },
+];
+
+export function WeekPicker({ weekStart, span }: { weekStart: string; span: RotaSpan }) {
   const router = useRouter();
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <nav aria-label="How much of the rota to show" className="flex flex-wrap gap-1">
+        {spans.map((option) => (
+          <Link
+            key={option.id}
+            href={rotaHref(weekStart, option.id)}
+            aria-current={span === option.id ? "page" : undefined}
+            className={`rounded-md border px-2 py-1 text-sm ${
+              span === option.id ? "border-nhs bg-nhs/20 text-white" : "border-line text-muted hover:text-white"
+            }`}
+          >
+            {option.label}
+          </Link>
+        ))}
+      </nav>
       <button
         type="button"
         className="rounded-md border border-line px-2 py-1 text-sm text-muted hover:text-white"
-        onClick={() => router.push(`/rota/${addDays(weekStart, -7)}`)}
+        onClick={() => router.push(rotaHref(stepAnchor(weekStart, span, -1), span))}
       >
         Previous
       </button>
@@ -18,18 +40,19 @@ export function WeekPicker({ weekStart }: { weekStart: string }) {
         Week of
         <input
           type="date"
+          key={weekStart}
           defaultValue={weekStart}
           className="ml-2 rounded-md border border-line bg-ink px-2 py-1 text-white"
           onChange={(event) => {
             if (!event.target.value) return;
-            router.push(`/rota/${mondayOnOrBefore(event.target.value)}`);
+            router.push(rotaHref(mondayOnOrBefore(event.target.value), span));
           }}
         />
       </label>
       <button
         type="button"
         className="rounded-md border border-line px-2 py-1 text-sm text-muted hover:text-white"
-        onClick={() => router.push(`/rota/${addDays(weekStart, 7)}`)}
+        onClick={() => router.push(rotaHref(stepAnchor(weekStart, span, 1), span))}
       >
         Next
       </button>

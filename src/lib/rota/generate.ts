@@ -1,5 +1,5 @@
 import { addDays, isWeekendDate, weekDates, weekendProtection } from "@/lib/rota/dates";
-import { shiftFamily, shiftsForDate } from "@/lib/rota/shifts";
+import { shiftFamily, shiftsForDate, slotExists } from "@/lib/rota/shifts";
 import {
   DEFAULT_WEIGHTS,
   type GenerateInput,
@@ -40,7 +40,7 @@ function staffById(staff: StaffMember[]): Map<string, StaffMember> {
 function workingOn(assignments: SlotAssignment[], date: string): Set<string> {
   const ids = new Set<string>();
   for (const slot of assignments) {
-    if (slot.date === date && slot.staffId && slot.status !== "vacant") {
+    if (slot.date === date && slot.staffId && slot.status !== "vacant" && slotExists(slot.date, slot.shift)) {
       ids.add(slot.staffId);
     }
   }
@@ -93,7 +93,8 @@ function countWeekendDays(assignments: SlotAssignment[], staffId: string, since:
       slot.status !== "vacant" &&
       slot.date >= since &&
       slot.date < until &&
-      isWeekendDate(slot.date)
+      isWeekendDate(slot.date) &&
+      slotExists(slot.date, slot.shift)
     ) {
       count += 1;
     }
@@ -103,7 +104,7 @@ function countWeekendDays(assignments: SlotAssignment[], staffId: string, since:
 
 function familyWorkedOn(assignments: SlotAssignment[], staffId: string, date: string): ShiftFamily | null {
   for (const slot of assignments) {
-    if (slot.date === date && slot.staffId === staffId && slot.status !== "vacant") {
+    if (slot.date === date && slot.staffId === staffId && slot.status !== "vacant" && slotExists(slot.date, slot.shift)) {
       return shiftFamily(slot.shift);
     }
   }

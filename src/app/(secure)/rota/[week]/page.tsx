@@ -8,9 +8,21 @@ import { WeekPicker } from "@/components/week-picker";
 import { DatabaseError } from "@/lib/db/client";
 import { getWeek, listStaff, listUnavailability } from "@/lib/db/queries";
 import { nameKey } from "@/lib/names";
-import { addDays, formatUk, isMonday, weekDates, weekdayName, weekendProtection } from "@/lib/rota/dates";
+import {
+  addDays,
+  formatUk,
+  isMonday,
+  monthBounds,
+  parseSpan,
+  rotaHref,
+  type RotaSpan,
+  weekDates,
+  weekdayName,
+  weekendProtection,
+  weeksForSpan,
+} from "@/lib/rota/dates";
 import { holdsForWeek, readDecemberFile } from "@/lib/rota/december";
-import { STAFFING_REQUIREMENTS } from "@/lib/rota/shifts";
+import { slotExists, STAFFING_REQUIREMENTS } from "@/lib/rota/shifts";
 import { validateRota } from "@/lib/rota/validate";
 
 export const instant = false;
@@ -25,7 +37,7 @@ export default function WeekPage({
   searchParams,
 }: {
   params: Promise<{ week: string }>;
-  searchParams: Promise<{ notice?: string }>;
+  searchParams: Promise<{ notice?: string; span?: string }>;
 }) {
   return (
     <Suspense fallback={<p className="text-muted">Loading rota…</p>}>
@@ -39,53 +51,88 @@ async function WeekView({
   searchParams,
 }: {
   params: Promise<{ week: string }>;
-  searchParams: Promise<{ notice?: string }>;
+  searchParams: Promise<{ notice?: string; span?: string }>;
 }) {
   const { week } = await params;
   const query = await searchParams;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(week) || !isMonday(week)) notFound();
+  const span = parseSpan(query.span);
 
   try {
-    const [people, weekRecord, away, nextAway, previousWeek, december] = await Promise.all([
+    const starts = weeksForSpan(week, span);
+    const rangeStart = starts[0];
+    const rangeEnd = addDays(starts[starts.length - 1], 6);
+    const fetchedStarts = [addDays(rangeStart, -7), ...starts, addDays(starts[starts.length - 1], 7)];
+    const [people, away, december, ...records] = await Promise.all([
       listStaff(),
-      getWeek(week),
-      listUnavailability(week, addDays(week, 6)),
-      listUnavailability(addDays(week, 7), addDays(week, 8)),
-      getWeek(addDays(week, -7)),
+      listUnavailability(rangeStart, rangeEnd),
       readDecemberFile(),
+      ...fetchedStarts.map((start) => getWeek(start)),
     ]);
-    const nextWeek = await getWeek(addDays(week, 7));
-    const assignments = weekRecord?.assignments ?? [];
-    const warnings = validateRota({
-      weekStart: week,
-      assignments,
-      staff: people,
-      unavailable: [...away, ...nextAway].map((item) => ({
-        staffId: item.staffId,
-        start: item.start,
-        end: item.end,
-      })),
-      nextWeek: nextWeek?.assignments ?? [],
-    });
-    const protection = weekendProtection(week);
-    const names = new Map(people.map((person) => [person.id, person.name]));
-    const weekendWorkers = assignments.filter(
-      (slot) => slot.date === protection.saturday && slot.staffId && assignments.some(
-        (other) => other.date === protection.sunday && other.staffId === slot.staffId && other.status !== "vacant",
-      ) && slot.status !== "vacant",
+    const byStart = new Map(fetchedStarts.map((start, index) => [start, records[index]]));
+    const assignments = starts.flatMap((start) => byStart.get(start)?.assignments ?? []);
+    const nearby = fetchedStarts.flatMap((start) => byStart.get(start)?.assignments ?? []);
+    const unavailable = away.map((item) => ({
+      staffId: item.staffId,
+      start: item.start,
+      end: item.end,
+    }));
+    const warnings = starts.flatMap((start) =>
+      validateRota({
+        weekStart: start,
+        assignments: byStart.get(start)?.assignments ?? [],
+        staff: people,
+        unavailable,
+        nextWeek: byStart.get(addDays(start, 7))?.assignments ?? [],
+      }),
     );
+    const names = new Map(people.map((person) => [person.id, person.name]));
+    const weekendNotes = starts.flatMap((start) => {
+      const weekAssignments = byStart.get(start)?.assignments ?? [];
+      const protection = weekendProtection(start);
+      const workers = weekAssignments.filter(
+        (slot) =>
+          slot.date === protection.saturday &&
+          slot.staffId &&
+          slot.status !== "vacant" &&
+          slotExists(slot.date, slot.shift) &&
+          weekAssignments.some(
+            (other) =>
+              other.date === protection.sunday &&
+              other.staffId === slot.staffId &&
+              other.status !== "vacant" &&
+              slotExists(other.date, other.shift),
+          ),
+      );
+      if (workers.length === 0) return [];
+      return [
+        {
+          start,
+          thursday: protection.thursday,
+          tuesday: protection.nextTuesday,
+          names: Array.from(new Set(workers.map((slot) => names.get(slot.staffId!) ?? "Staff"))).join(", "),
+        },
+      ];
+    });
+    const anchor = byStart.get(week);
+    const firstDate = weekDates(starts[0])[0];
+    const lastDate = weekDates(starts[starts.length - 1])[6];
+    const rangeLabel =
+      span === "month"
+        ? `${monthBounds(week).label} · ${formatUk(firstDate)} – ${formatUk(lastDate)}`
+        : `${formatUk(firstDate)} – ${formatUk(lastDate)}`;
 
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold">Weekly staff rota</h1>
+            <h1 className="text-2xl font-semibold">Staff rota</h1>
             <p className="text-sm text-muted">
-              {formatUk(weekDates(week)[0])} – {formatUk(weekDates(week)[6])}
-              {weekRecord ? ` · ${weekRecord.status}` : " · not started"}
+              {rangeLabel}
+              {span === "1" ? ` · ${anchor?.status ?? "not started"}` : ""}
             </p>
           </div>
-          <WeekPicker weekStart={week} />
+          <WeekPicker weekStart={week} span={span} />
         </div>
 
         {query.notice && notices[query.notice] ? (
@@ -95,26 +142,41 @@ async function WeekView({
         <div className="flex flex-wrap gap-2">
           <form action={generateWeek}>
             <input type="hidden" name="weekStart" value={week} />
-            <button type="submit" className="btn-primary" disabled={weekRecord?.status === "published"}>
-              {weekRecord ? "Generate again" : "Prep and generate"}
+            <SpanField span={span} />
+            <button type="submit" className="btn-primary" disabled={anchor?.status === "published"}>
+              {span === "1"
+                ? anchor
+                  ? "Generate again"
+                  : "Prep and generate"
+                : anchor
+                  ? `Generate again · ${formatUk(week)}`
+                  : `Prep and generate · ${formatUk(week)}`}
             </button>
           </form>
-          {weekRecord?.status === "published" ? (
+          {anchor?.status === "published" ? (
             <form action={setStatus}>
               <input type="hidden" name="weekStart" value={week} />
               <input type="hidden" name="status" value="draft" />
-              <button type="submit" className="btn-ghost">Unpublish</button>
+              <SpanField span={span} />
+              <button type="submit" className="btn-ghost">
+                {span === "1" ? "Unpublish" : `Unpublish · ${formatUk(week)}`}
+              </button>
             </form>
           ) : (
             <form action={setStatus}>
               <input type="hidden" name="weekStart" value={week} />
               <input type="hidden" name="status" value="published" />
-              <button type="submit" className="btn-ghost">Publish</button>
+              <SpanField span={span} />
+              <button type="submit" className="btn-ghost">
+                {span === "1" ? "Publish" : `Publish · ${formatUk(week)}`}
+              </button>
             </form>
           )}
-          <Link href={`/api/rota/${week}/pdf`} className="btn-ghost">
-            Download PDF
-          </Link>
+          {span === "1" ? (
+            <Link href={`/api/rota/${week}/pdf`} className="btn-ghost">
+              Download PDF
+            </Link>
+          ) : null}
         </div>
 
         {warnings.length > 0 ? (
@@ -125,17 +187,19 @@ async function WeekView({
           </ul>
         ) : null}
 
-        {weekendWorkers.length > 0 ? (
-          <p className="text-sm text-muted">
-            Off Thursday {formatUk(protection.thursday)} and Tuesday {formatUk(protection.nextTuesday)}:{" "}
-            {Array.from(new Set(weekendWorkers.map((slot) => names.get(slot.staffId!) ?? "Staff"))).join(", ")}
+        {weekendNotes.map((note) => (
+          <p key={note.start} className="text-sm text-muted">
+            Off Thursday {formatUk(note.thursday)} and Tuesday {formatUk(note.tuesday)}: {note.names}
           </p>
-        ) : null}
+        ))}
 
         <RotaGrid
-          weekStart={week}
+          weeks={starts.map((start) => ({
+            start,
+            status: byStart.get(start)?.status ?? null,
+          }))}
           assignments={assignments}
-          nearby={[...(previousWeek?.assignments ?? []), ...assignments, ...(nextWeek?.assignments ?? [])]}
+          nearby={nearby}
           staff={people.map((person) => ({
             id: person.id,
             name: person.name,
@@ -146,7 +210,11 @@ async function WeekView({
 
         {december ? (
           <WeekendHolds
-            holds={holdsForWeek(december, weekDates(week), placedNames(assignments, people))}
+            holds={holdsForWeek(
+              december,
+              starts.flatMap((start) => weekDates(start)),
+              placedNames(assignments, people),
+            )}
           />
         ) : null}
 
@@ -154,6 +222,7 @@ async function WeekView({
           <form action={addLeaveAction} className="space-y-3 rounded-xl border border-line p-4">
             <h2 className="font-medium">Leave and unavailability</h2>
             <input type="hidden" name="weekStart" value={week} />
+            <SpanField span={span} />
             <label className="block text-sm">
               Staff
               <select name="staffId" required className="mt-1 w-full rounded-md border border-line bg-ink px-3 py-2">
@@ -183,7 +252,7 @@ async function WeekView({
             <button type="submit" className="btn-ghost">Add</button>
           </form>
           <div className="rounded-xl border border-line p-4">
-            <h2 className="font-medium">This week and the following Tuesday</h2>
+            <h2 className="font-medium">{span === "1" ? "This week and the following Tuesday" : "Marked unavailable"}</h2>
             <ul className="mt-3 space-y-2 text-sm">
               {away.length === 0 ? <li className="text-muted">Nobody is marked unavailable.</li> : null}
               {away.map((item) => (
@@ -195,6 +264,7 @@ async function WeekView({
                   <form action={removeLeaveAction}>
                     <input type="hidden" name="id" value={item.id} />
                     <input type="hidden" name="weekStart" value={week} />
+                    <SpanField span={span} />
                     <button type="submit" className="text-muted hover:text-white">Remove</button>
                   </form>
                 </li>
@@ -219,6 +289,10 @@ async function WeekView({
     }
     throw error;
   }
+}
+
+function SpanField({ span }: { span: RotaSpan }) {
+  return <input type="hidden" name="span" value={span} />;
 }
 
 function placedNames(

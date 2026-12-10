@@ -15,8 +15,9 @@ import {
   updateStaff,
 } from "@/lib/db/queries";
 import { canonicalName } from "@/lib/names";
-import { isMonday, mondayOnOrBefore } from "@/lib/rota/dates";
+import { isMonday, mondayOnOrBefore, parseSpan, rotaHref } from "@/lib/rota/dates";
 import { readDecemberFile } from "@/lib/rota/december";
+import { slotExists } from "@/lib/rota/shifts";
 import type { ShiftFamily } from "@/lib/rota/types";
 
 const pools = ["AM", "PM"] as const;
@@ -94,13 +95,15 @@ export async function addLeaveAction(formData: FormData): Promise<void> {
   const start = String(formData.get("start") ?? "");
   const end = String(formData.get("end") ?? "");
   const reason = String(formData.get("reason") ?? "leave");
-  const back = isMonday(weekStart) ? `/rota/${weekStart}` : "/rota";
+  const span = parseSpan(String(formData.get("span") ?? ""));
+  const back = isMonday(weekStart) ? rotaHref(weekStart, span) : "/rota";
+  const invalid = isMonday(weekStart) ? rotaHref(weekStart, span, "check") : "/rota?notice=check";
   if (!staffId || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) {
-    redirect(`${back}?notice=check`);
+    redirect(invalid);
   }
-  if (!["leave", "sick", "request"].includes(reason)) redirect(`${back}?notice=check`);
+  if (!["leave", "sick", "request"].includes(reason)) redirect(invalid);
   await addUnavailability({ staffId, start, end, reason });
-  revalidatePath(back);
+  revalidatePath("/rota/[week]", "page");
   redirect(back);
 }
 
@@ -109,8 +112,9 @@ export async function removeLeaveAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   const weekStart = String(formData.get("weekStart") ?? "");
   if (id) await removeUnavailability(id);
-  const back = isMonday(weekStart) ? `/rota/${weekStart}` : "/staff";
-  revalidatePath(back);
+  const span = parseSpan(String(formData.get("span") ?? ""));
+  const back = isMonday(weekStart) ? rotaHref(weekStart, span) : "/staff";
+  revalidatePath("/rota/[week]", "page");
   redirect(back);
 }
 
@@ -130,6 +134,7 @@ export async function loadDecemberAction(): Promise<void> {
   }
   const people = new Map((await listStaff()).map((person) => [canonicalName(person.name).toLowerCase(), person]));
   for (const slot of file.slots) {
+    if (!slotExists(slot.date, slot.shift)) continue;
     const person = people.get(canonicalName(slot.name).toLowerCase());
     if (!person) continue;
     await setAssignment({

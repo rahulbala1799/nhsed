@@ -4,6 +4,7 @@ import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { getDatabase } from "@/lib/db/client";
 import { assignments, auditLog, rotaWeeks, staff, unavailability } from "@/lib/db/schema";
 import { addDays, isMonday, weekDates } from "@/lib/rota/dates";
+import { slotExists } from "@/lib/rota/shifts";
 import { nameKey } from "@/lib/names";
 import type {
   AssignmentSource,
@@ -242,6 +243,7 @@ export async function setAssignment(input: {
   starts?: string | null;
   ends?: string | null;
 }): Promise<void> {
+  if (!slotExists(input.date, input.shift)) return;
   const database = await getDatabase();
   const week = await ensureWeek(input.weekStart);
   const starts = input.starts || null;

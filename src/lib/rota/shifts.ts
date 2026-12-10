@@ -32,11 +32,11 @@ export function shiftFamily(code: ShiftCode): ShiftFamily {
   return shiftDefinition(code).family;
 }
 
-/** Slots that exist on a date. Weekend AM 2 and PM 2 are N/A. Sub is optional. */
+/** Slots that exist on a date. Weekend AM 2, PM 2, Discharge and Outlier are N/A. Sub is optional. */
 export function shiftsForDate(iso: string, options?: { includeSub?: boolean }): ShiftCode[] {
   const weekend = isWeekendDate(iso);
   const codes: ShiftCode[] = weekend
-    ? ["ED_AM_1", "ED_PM_1", "DISCHARGE", "OUTLIER"]
+    ? ["ED_AM_1", "ED_PM_1"]
     : ["ED_AM_1", "ED_AM_2", "ED_PM_1", "ED_PM_2", "DISCHARGE", "OUTLIER"];
   if (options?.includeSub) {
     codes.push("SUB");
@@ -80,6 +80,6 @@ export function spanIsCustom(code: ShiftCode, starts?: string | null, ends?: str
 
 export const STAFFING_REQUIREMENTS = [
   "Monday–Friday: 2 ED AM + 2 ED PM, filled from the AM and PM pools.",
-  "Saturday–Sunday: 1 ED AM + 1 ED PM.",
+  "Saturday–Sunday: 1 ED AM + 1 ED PM. Discharge and Outlier are N/A.",
   "Discharge, Outlier and Sub are typed in by hand. Anyone can cover them.",
 ];

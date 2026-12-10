@@ -3,6 +3,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { canonicalName, nameKey } from "@/lib/names";
+import { slotExists } from "@/lib/rota/shifts";
 import type { ShiftCode, ShiftFamily, SlotAssignment, StaffKind, StaffMember, Unavailability } from "@/lib/rota/types";
 
 export interface SampleFile {
@@ -67,6 +68,7 @@ export function modelFromSample(file: SampleFile): SampleModel {
       ["OUTLIER", day.outlier],
     ];
     for (const [shift, name] of pairs) {
+      if (!slotExists(day.date, shift)) continue;
       const cleaned = name ? canonicalName(name) : "";
       assignments.push({
         date: day.date,

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { assignSlot } from "@/app/actions/rota";
 import { nameKey } from "@/lib/names";
-import { formatUk, weekDates, weekdayName } from "@/lib/rota/dates";
+import { formatUk, mondayOnOrBefore, weekDates, weekdayName } from "@/lib/rota/dates";
 import { defaultSpan, displaySpan, SHIFT_DEFINITIONS, shiftsForDate } from "@/lib/rota/shifts";
 import { offDayReason } from "@/lib/rota/validate";
 import { whatsAppMessage } from "@/lib/rota/whatsapp";
@@ -17,17 +18,16 @@ interface StaffOption {
 }
 
 export function RotaGrid({
-  weekStart,
+  weeks,
   assignments,
   nearby,
   staff,
 }: {
-  weekStart: string;
+  weeks: { start: string; status: string | null }[];
   assignments: SlotAssignment[];
   nearby: SlotAssignment[];
   staff: StaffOption[];
 }) {
-  const dates = weekDates(weekStart);
   const lookup = new Map(assignments.map((slot) => [`${slot.date}|${slot.shift}`, slot]));
   const [open, setOpen] = useState<{ date: string; shift: ShiftCode } | null>(null);
   const [name, setName] = useState("");
@@ -74,7 +74,7 @@ export function RotaGrid({
     if (!open) return;
     startTransition(async () => {
       const result = await assignSlot({
-        weekStart,
+        weekStart: mondayOnOrBefore(open.date),
         date: open.date,
         shift: open.shift,
         name: status === "vacant" ? "" : name,
@@ -99,7 +99,9 @@ export function RotaGrid({
   }
 
   async function copyMessage() {
-    const text = whatsAppMessage({ weekStart, assignments, staff, hideVacancies });
+    const text = weeks
+      .map((week) => whatsAppMessage({ weekStart: week.start, assignments, staff, hideVacancies }))
+      .join("\n\n");
     setMessage(text);
     try {
       await navigator.clipboard.writeText(text);
@@ -130,7 +132,21 @@ export function RotaGrid({
           onFocus={(event) => event.currentTarget.select()}
         />
       ) : null}
-      <div className="overflow-x-auto rounded-xl border border-line">
+      {weeks.map((week) => {
+        const dates = weekDates(week.start);
+        return (
+      <div key={week.start} className="overflow-x-auto rounded-xl border border-line">
+        {weeks.length > 1 ? (
+          <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2">
+            <p className="text-sm font-medium">
+              {formatUk(dates[0])} – {formatUk(dates[6])}
+              <span className="font-normal text-muted"> · {week.status ?? "not started"}</span>
+            </p>
+            <Link href={`/api/rota/${week.start}/pdf`} className="text-sm text-muted hover:text-white">
+              PDF
+            </Link>
+          </div>
+        ) : null}
         <table className="w-full min-w-[860px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-line text-left">
@@ -187,7 +203,7 @@ export function RotaGrid({
           </tbody>
         </table>
 
-        {open ? (
+        {open && mondayOnOrBefore(open.date) === week.start ? (
           <div className="border-t border-line bg-ink/60 p-4" role="dialog" aria-label="Edit shift">
             <p className="text-sm text-muted">
               {weekdayName(open.date)} {formatUk(open.date)} · {SHIFT_DEFINITIONS.find((shift) => shift.code === open.shift)?.label}
@@ -269,6 +285,8 @@ export function RotaGrid({
           </div>
         ) : null}
       </div>
+        );
+      })}
     </div>
   );
 }

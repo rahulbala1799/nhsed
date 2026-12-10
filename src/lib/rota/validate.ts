@@ -1,4 +1,5 @@
 import { addDays, formatUk, isMonday, weekDates, weekdayIndex, weekdayName, weekendProtection } from "@/lib/rota/dates";
+import { slotExists } from "@/lib/rota/shifts";
 import type { RotaWarning, ShiftCode, SlotAssignment, StaffMember, Unavailability } from "@/lib/rota/types";
 
 function shortDate(iso: string): string {
@@ -26,7 +27,10 @@ export function offDayReason(
     return null;
   }
   const worked = (iso: string) =>
-    assignments.some((slot) => slot.date === iso && slot.staffId === staffId && slot.status !== "vacant");
+    assignments.some(
+      (slot) =>
+        slot.date === iso && slot.staffId === staffId && slot.status !== "vacant" && slotExists(slot.date, slot.shift),
+    );
   if (!worked(saturday) || !worked(sunday)) return null;
   return `${name} should be off on ${weekdayName(date)} ${shortDate(date)} because they worked Saturday ${shortDate(saturday)} and Sunday ${shortDate(sunday)}.`;
 }
@@ -47,7 +51,7 @@ export function validateRota(input: {
   const byPersonDay = new Map<string, ShiftCode[]>();
 
   for (const slot of input.assignments) {
-    if (!dates.has(slot.date) || !slot.staffId || slot.status === "vacant") continue;
+    if (!dates.has(slot.date) || !slot.staffId || slot.status === "vacant" || !slotExists(slot.date, slot.shift)) continue;
     const person = directory.get(slot.staffId);
     const label = person?.name ?? "A removed staff member";
     const tallyKey = `${slot.staffId}|${slot.date}`;
@@ -95,7 +99,9 @@ export function validateRota(input: {
   const onDay = (date: string, pool: SlotAssignment[] = input.assignments) => {
     const ids = new Set<string>();
     for (const slot of pool) {
-      if (slot.date === date && slot.staffId && slot.status !== "vacant") ids.add(slot.staffId);
+      if (slot.date === date && slot.staffId && slot.status !== "vacant" && slotExists(slot.date, slot.shift)) {
+        ids.add(slot.staffId);
+      }
     }
     return ids;
   };

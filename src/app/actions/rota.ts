@@ -17,7 +17,7 @@ import {
   createStaff,
 } from "@/lib/db/queries";
 import { canonicalName } from "@/lib/names";
-import { addDays, isMonday, weekDates } from "@/lib/rota/dates";
+import { addDays, isMonday, parseSpan, rotaHref, weekDates } from "@/lib/rota/dates";
 import { generateRota } from "@/lib/rota/generate";
 import { slotExists } from "@/lib/rota/shifts";
 import { SHIFT_CODES } from "@/lib/rota/types";
@@ -60,7 +60,7 @@ export async function assignSlot(input: unknown): Promise<AssignResult> {
 
   if (status === "vacant" || parsed.data.name.length === 0) {
     await setAssignment({ weekStart, date, shift, staffId: null, status: "vacant", ...hours });
-    revalidatePath(`/rota/${weekStart}`);
+    revalidatePath("/rota/[week]", "page");
     return { ok: true };
   }
 
@@ -84,16 +84,17 @@ export async function assignSlot(input: unknown): Promise<AssignResult> {
   if (!person.active) return { ok: false, error: "That staff member is inactive. Reactivate them on the Staff page." };
 
   await setAssignment({ weekStart, date, shift, staffId: person.id, status, ...hours });
-  revalidatePath(`/rota/${weekStart}`);
+  revalidatePath("/rota/[week]", "page");
   return { ok: true };
 }
 
 export async function generateWeek(formData: FormData): Promise<void> {
   await requireAdmin();
   const weekStart = String(formData.get("weekStart") ?? "");
+  const span = parseSpan(String(formData.get("span") ?? ""));
   if (!isMonday(weekStart)) redirect("/rota");
   const existing = await getWeek(weekStart);
-  if (existing?.status === "published") redirect(`/rota/${weekStart}?notice=published`);
+  if (existing?.status === "published") redirect(rotaHref(weekStart, span, "published"));
 
   const people = await listStaff();
   const away = await listUnavailability(addDays(weekStart, -2), addDays(weekStart, 9));
@@ -106,16 +107,17 @@ export async function generateWeek(formData: FormData): Promise<void> {
     nextWeekLocked: await nextTuesdayLocks(weekStart),
   });
   await saveGeneratedWeek(weekStart, result.assignments);
-  revalidatePath(`/rota/${weekStart}`);
-  redirect(`/rota/${weekStart}`);
+  revalidatePath("/rota/[week]", "page");
+  redirect(rotaHref(weekStart, span));
 }
 
 export async function setStatus(formData: FormData): Promise<void> {
   await requireAdmin();
   const weekStart = String(formData.get("weekStart") ?? "");
+  const span = parseSpan(String(formData.get("span") ?? ""));
   const status = formData.get("status") === "published" ? "published" : "draft";
   if (!isMonday(weekStart)) redirect("/rota");
   await setWeekStatus(weekStart, status);
-  revalidatePath(`/rota/${weekStart}`);
-  redirect(`/rota/${weekStart}`);
+  revalidatePath("/rota/[week]", "page");
+  redirect(rotaHref(weekStart, span));
 }
