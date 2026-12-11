@@ -30,7 +30,8 @@ body {
 }
 
 .btn-primary,
-.btn-ghost {
+.btn-ghost,
+.btn-danger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -59,8 +60,18 @@ body {
   background: #f6f1ea;
 }
 
+.btn-danger {
+  background: var(--color-bad);
+  color: white;
+}
+
+.btn-danger:hover {
+  background: #9a3b44;
+}
+
 .btn-primary:disabled,
-.btn-ghost:disabled {
+.btn-ghost:disabled,
+.btn-danger:disabled {
   opacity: 0.45;
 }
 

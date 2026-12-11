@@ -11,6 +11,7 @@ import {
   listStaff,
   listUnavailability,
   nextTuesdayLocks,
+  clearWeekAssignments,
   saveGeneratedWeek,
   setAssignment,
   setWeekStatus,
@@ -109,6 +110,16 @@ export async function generateWeek(formData: FormData): Promise<void> {
   await saveGeneratedWeek(weekStart, result.assignments);
   revalidatePath("/rota/[week]", "page");
   redirect(rotaHref(weekStart, span));
+}
+
+export async function clearWeekAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const weekStart = String(formData.get("weekStart") ?? "");
+  const span = parseSpan(String(formData.get("span") ?? ""));
+  if (!isMonday(weekStart)) redirect("/rota");
+  await clearWeekAssignments(weekStart);
+  revalidatePath("/rota/[week]", "page");
+  redirect(rotaHref(weekStart, span, "cleared"));
 }
 
 export async function setStatus(formData: FormData): Promise<void> {

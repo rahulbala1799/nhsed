@@ -280,6 +280,15 @@ export async function setAssignment(input: {
   });
 }
 
+export async function clearWeekAssignments(weekStart: string): Promise<void> {
+  const database = await getDatabase();
+  const weeks = await database.select().from(rotaWeeks).where(eq(rotaWeeks.weekStart, weekStart)).limit(1);
+  if (!weeks[0]) return;
+  await database.delete(assignments).where(eq(assignments.rotaWeekId, weeks[0].id));
+  await database.update(rotaWeeks).set({ status: "draft" }).where(eq(rotaWeeks.id, weeks[0].id));
+  await writeAudit("rota.clear_week", { weekStart });
+}
+
 export async function setWeekStatus(weekStart: string, status: "draft" | "published"): Promise<void> {
   const database = await getDatabase();
   const week = await ensureWeek(weekStart);

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addLeaveAction, removeLeaveAction } from "@/app/actions/staff";
 import { generateWeek, setStatus } from "@/app/actions/rota";
+import { ClearWeekButton } from "@/components/clear-week";
 import { RotaGrid } from "@/components/rota-grid";
 import { WeekPicker } from "@/components/week-picker";
 import { DatabaseError } from "@/lib/db/client";
@@ -30,6 +31,7 @@ export const instant = false;
 const notices: Record<string, string> = {
   published: "Unpublish the week before generating it again. Manual edits are still saved.",
   check: "Check the dates and try again.",
+  cleared: "This week has been cleared. Fill the shifts in, or generate the week again.",
 };
 
 export default function WeekPage({
@@ -176,6 +178,14 @@ async function WeekView({
             <Link href={`/api/rota/${week}/pdf`} className="btn-ghost">
               Download PDF
             </Link>
+          ) : null}
+          {anchor ? (
+            <ClearWeekButton
+              weekStart={week}
+              span={span}
+              label={span === "1" ? "Clear week" : `Clear week · ${formatUk(week)}`}
+              range={`${formatUk(weekDates(week)[0])} – ${formatUk(weekDates(week)[6])}`}
+            />
           ) : null}
         </div>
 
